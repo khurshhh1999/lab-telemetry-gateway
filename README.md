@@ -14,6 +14,8 @@ answers the two questions a lab manager actually asks:
 It ships with a simulator for a 200-device fleet with injectable faults, so
 the whole thing runs on a laptop with one command.
 
+**[Live demo](https://lab-telemetry-gateway.vercel.app)** · [browser dashboard](https://lab-telemetry-gateway.vercel.app/dashboard/) (simulated data, no backend)
+
 ![Fleet dashboard](docs/dashboard.png)
 
 ## Quick start

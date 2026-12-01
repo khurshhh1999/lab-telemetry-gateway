@@ -1,8 +1,9 @@
 # Site
 
 Landing page and in-browser demo for the Lab Telemetry Gateway. Static Next.js
-export; nothing here talks to a backend. The demo board runs a TypeScript port
-of the simulator's thermal model (`lib/fleet.ts`).
+export; nothing here talks to a backend. The demo board and the `/dashboard`
+page (a recreation of the Grafana dashboard) run a TypeScript port of the
+simulator's thermal model (`lib/fleet.ts`).
 
 ```bash
 npm install

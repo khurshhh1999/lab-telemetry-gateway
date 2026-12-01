@@ -1,14 +1,10 @@
 "use client";
 
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useState } from "react";
 import { cn } from "@/lib/utils";
-import {
-  createFleet, formatAge, inject, KINDS, stateOf, step,
-  type Device, type DeviceState, type FaultName,
-} from "@/lib/fleet";
+import { formatAge, inject, KINDS, stateOf, type Device, type DeviceState } from "@/lib/fleet";
+import { breakRandom, FAULT_ACTIONS, useFleet } from "@/lib/use-fleet";
 
-const DT_S = 1;
-const STEPS_PER_FRAME = 2; // at 5 frames a second this is 10x real time
 const ESCALATE_AFTER_S = 120;
 
 const CELL: Record<DeviceState, string> = {
@@ -17,41 +13,6 @@ const CELL: Record<DeviceState, string> = {
   excursion: "bg-warn",
   silent: "bg-silent",
 };
-
-const ACTIONS: { label: string; fault: FaultName }[] = [
-  { label: "Fail a compressor", fault: "compressor_fail" },
-  { label: "Leave a door open", fault: "door_ajar" },
-  { label: "Cut power", fault: "power_loss" },
-];
-
-function useFleet() {
-  const fleet = useRef<Device[] | null>(null);
-  const clock = useRef(0);
-  const [, redraw] = useReducer((n: number) => n + 1, 0);
-
-  useEffect(() => {
-    const devices = createFleet();
-    // Start with a few faults already in progress so the board has something to show.
-    const seeded: [number, FaultName][] = [[3, "compressor_fail"], [71, "door_ajar"], [118, "sensor_dropout"], [164, "heater_fail"], [190, "power_loss"]];
-    for (const [index, fault] of seeded) inject(devices[index], 0, fault);
-    for (let i = 0; i < 90; i++) {
-      clock.current += DT_S;
-      for (const d of devices) step(d, clock.current, DT_S);
-    }
-    fleet.current = devices;
-    redraw();
-    const timer = setInterval(() => {
-      for (let i = 0; i < STEPS_PER_FRAME; i++) {
-        clock.current += DT_S;
-        for (const d of devices) step(d, clock.current, DT_S);
-      }
-      redraw();
-    }, 200);
-    return () => clearInterval(timer);
-  }, []);
-
-  return { devices: fleet.current, now: clock.current };
-}
 
 export function FleetBoard() {
   const { devices, now } = useFleet();
@@ -69,11 +30,6 @@ export function FleetBoard() {
     .sort((a, b) => b.age - a.age);
   const focus = hovered ? devices.find((d) => d.id === hovered) : undefined;
 
-  const breakOne = (fault: FaultName) => {
-    const healthy = devices.filter((d) => !d.fault);
-    if (healthy.length) inject(healthy[Math.floor(Math.random() * healthy.length)], now, fault);
-  };
-
   return (
     <div className="rounded-2xl border border-border bg-card p-4 sm:p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -81,11 +37,11 @@ export function FleetBoard() {
           simulated data · {formatAge(now)} elapsed
         </span>
         <div className="flex flex-wrap gap-2">
-          {ACTIONS.map((action) => (
+          {FAULT_ACTIONS.map((action) => (
             <button
               key={action.fault}
               type="button"
-              onClick={() => breakOne(action.fault)}
+              onClick={() => breakRandom(devices, now, action.fault)}
               className="rounded-full border border-border bg-muted/60 px-3 py-1.5 text-[13px] transition-colors hover:bg-muted"
             >
               {action.label}

@@ -23,6 +23,7 @@ export type Device = {
   door: boolean;
   doorUntil: number;
   fault: FaultName | null;
+  faultStart: number;
   faultEnd: number;
   inRange: boolean;
   lastOk: number;
@@ -48,6 +49,7 @@ export function createFleet(): Device[] {
         door: false,
         doorUntil: 0,
         fault: null,
+        faultStart: 0,
         faultEnd: 0,
         inRange: true,
         lastOk: 0,
@@ -65,6 +67,7 @@ export function inject(device: Device, now: number, fault?: FaultName) {
   let name = fault ?? choices[Math.floor(Math.random() * choices.length)];
   if (name === "compressor_fail" || name === "heater_fail") name = thermal;
   device.fault = name;
+  device.faultStart = now;
   device.faultEnd = now + uniform(60, 300);
 }
 
@@ -92,6 +95,14 @@ export function step(device: Device, now: number, dt: number) {
   device.lastTemp = device.temp;
   device.inRange = device.temp >= low && device.temp <= high;
   if (device.inRange) device.lastOk = now;
+}
+
+const FAULT_CODES: Partial<Record<FaultName, string>> = { compressor_fail: "E21", heater_fail: "E31" };
+
+/** The code the unit's own controller reports, once it has noticed (about 15 s in). */
+export function faultCode(device: Device, now: number): string {
+  if (!device.fault || now - device.faultStart < 15) return "";
+  return FAULT_CODES[device.fault] ?? "";
 }
 
 export function stateOf(device: Device, now: number): DeviceState {

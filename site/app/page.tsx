@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { DiscoverButton } from "@/components/block/discover-button";
 import { FleetBoard } from "@/components/fleet-board";
 import { UnitHistory } from "@/components/unit-history";
@@ -28,6 +29,7 @@ export default function Page() {
         </a>
         <nav className="flex items-center gap-6 text-sm text-muted-foreground">
           <a className="hidden hover:text-foreground sm:inline" href="#demo">Demo</a>
+          <Link className="hover:text-foreground" href="/dashboard">Dashboard</Link>
           <a className="hidden hover:text-foreground sm:inline" href="#how">How it works</a>
           <a className="hidden hover:text-foreground sm:inline" href="#run">Run it</a>
           <a className="hover:text-foreground" href={REPO}>GitHub</a>
@@ -56,6 +58,12 @@ export default function Page() {
           speed. Break something, then watch its excursion age.
         </p>
         <FleetBoard />
+        <p className="mt-5 text-sm text-muted-foreground">
+          <Link href="/dashboard" className="text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground">
+            Open the full dashboard
+          </Link>{" "}
+          for excursion history, per-unit temperature and data gaps.
+        </p>
       </Section>
 
       <Section id="history" title="Sixty days at a glance">
@@ -103,8 +111,7 @@ make bench-traces                # results against ClickHouse`}</code>
         </pre>
       </Section>
 
-      <footer className="flex flex-wrap justify-between gap-2 border-t border-border py-8 text-sm text-muted-foreground">
-        <span>MIT licensed. Python, Kafka, ClickHouse, Grafana.</span>
+      <footer className="flex justify-end border-t border-border py-8 text-sm text-muted-foreground">
         <a className="hover:text-foreground" href={REPO}>github.com/khurshhh1999/lab-telemetry-gateway</a>
       </footer>
     </div>

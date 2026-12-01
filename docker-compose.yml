@@ -1,0 +1,142 @@
+name: labgw
+
+x-app: &app
+  build: .
+  image: labgw:dev
+  restart: unless-stopped
+  environment: &app-env
+    KAFKA_BOOTSTRAP: kafka:9092
+    CLICKHOUSE_HOST: clickhouse
+    CLICKHOUSE_USER: lab
+    CLICKHOUSE_PASSWORD: lab
+    CLICKHOUSE_DB: lab
+
+services:
+  kafka:
+    image: apache/kafka:3.9.1
+    hostname: kafka
+    ports: ["19092:19092"]
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,HOST://:19092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,HOST://localhost:19092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,HOST:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_RETENTION_HOURS: 2
+      KAFKA_LOG_RETENTION_BYTES: 1073741824
+      KAFKA_LOG_SEGMENT_BYTES: 268435456
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes: ["kafka-data:/var/lib/kafka/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
+  kafka-init:
+    image: apache/kafka:3.9.1
+    depends_on:
+      kafka: { condition: service_healthy }
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        t() { /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic "$$1" --partitions "$$2" --replication-factor 1; }
+        t lab.readings 8
+        t lab.spans 1
+        t lab.faults 1
+        t lab.gateway-stats 1
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8
+    ports: ["8123:8123"]
+    environment:
+      CLICKHOUSE_USER: lab
+      CLICKHOUSE_PASSWORD: lab
+      CLICKHOUSE_DB: lab
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    ulimits:
+      nofile: { soft: 262144, hard: 262144 }
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+      - ./clickhouse/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client --user lab --password lab -q 'SELECT 1' >/dev/null 2>&1"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    ports: ["3000:3000"]
+    environment:
+      GF_INSTALL_PLUGINS: grafana-clickhouse-datasource
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/fleet.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      clickhouse: { condition: service_healthy }
+
+  gateway:
+    <<: *app
+    command: ["labgw-gateway"]
+    ports: ["8080:8080"]
+    environment:
+      <<: *app-env
+      GATEWAY_WORKERS: ${GATEWAY_WORKERS:-4}
+      SPOOL_DIR: /var/spool/labgw
+    volumes: ["spool:/var/spool/labgw"]
+    depends_on:
+      kafka-init: { condition: service_completed_successfully }
+
+  sink:
+    <<: *app
+    command: ["labgw-sink"]
+    environment:
+      <<: *app-env
+      SINK_WORKERS: ${SINK_WORKERS:-2}
+    depends_on:
+      kafka-init: { condition: service_completed_successfully }
+      clickhouse: { condition: service_healthy }
+
+  sampler:
+    <<: *app
+    command: ["labgw-sampler"]
+    environment:
+      <<: *app-env
+      SAMPLER_POLICY: ${SAMPLER_POLICY:-tail}
+      SAMPLER_TABLE: ${SAMPLER_TABLE:-spans}
+    depends_on:
+      kafka-init: { condition: service_completed_successfully }
+      clickhouse: { condition: service_healthy }
+
+  simulator:
+    <<: *app
+    command: ["labgw-simulator", "--gateway", "http://gateway:8080", "--devices", "200"]
+    depends_on: [gateway]
+
+  # One-off tooling: `docker compose run --rm tools labgw-loadgen ...`
+  tools:
+    <<: *app
+    restart: "no"
+    profiles: ["tools"]
+    volumes: ["./bench:/app/bench"]
+    command: ["python", "-c", "print('see bench/README.md')"]
+
+volumes:
+  kafka-data:
+  clickhouse-data:
+  spool:

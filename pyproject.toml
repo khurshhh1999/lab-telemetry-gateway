@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "labgw"
+version = "0.1.0"
+description = "Telemetry gateway for lab cold-storage and incubation equipment: HTTP ingest, Kafka transport, ClickHouse storage, Grafana views."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+dependencies = [
+  "aiohttp>=3.9",
+  "orjson>=3.9",
+  "confluent-kafka>=2.5",
+  "clickhouse-connect>=0.7",
+  "numpy>=1.26",
+  "uvloop>=0.19; sys_platform != 'win32'",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.5"]
+
+[project.scripts]
+labgw-gateway = "labgw.gateway:main"
+labgw-sink = "labgw.sink:main"
+labgw-sampler = "labgw.sampler:main"
+labgw-simulator = "labgw.simulator:main"
+labgw-loadgen = "labgw.loadgen:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

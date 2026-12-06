@@ -61,14 +61,35 @@ export function createFleet(): Device[] {
   return devices;
 }
 
-export function inject(device: Device, now: number, fault?: FaultName) {
+// A visitor who breaks a unit should always see the consequence. The slowest case is a
+// refrigerator door left open, which takes about four simulated minutes to leave its limits.
+const VISIBLE_FAULT_S: [number, number] = [300, 420];
+
+/** Starts a fault on a device. `visible` makes it last long enough to cause an excursion. */
+export function inject(device: Device, now: number, fault?: FaultName, visible = false): FaultName {
   const thermal: FaultName = device.kind === "inc" ? "heater_fail" : "compressor_fail";
   const choices: FaultName[] = [thermal, thermal, "door_ajar", "door_ajar", "sensor_dropout", "power_loss"];
   let name = fault ?? choices[Math.floor(Math.random() * choices.length)];
   if (name === "compressor_fail" || name === "heater_fail") name = thermal;
   device.fault = name;
   device.faultStart = now;
-  device.faultEnd = now + uniform(60, 300);
+  device.faultEnd = now + (visible ? uniform(...VISIBLE_FAULT_S) : uniform(60, 300));
+  return name;
+}
+
+export function faultNotice(fault: FaultName, id: string): string {
+  switch (fault) {
+    case "compressor_fail":
+      return `Compressor failed on ${id}. It warms up and leaves its limits within a few minutes.`;
+    case "heater_fail":
+      return `Heater failed on ${id}. It cools down and leaves its limits within a minute or two.`;
+    case "door_ajar":
+      return `Door left open on ${id}. The temperature drifts for as long as it stays open.`;
+    case "power_loss":
+      return `Power cut to ${id}. It stops reporting, so it shows up as silent, not as a fault.`;
+    case "sensor_dropout":
+      return `Sensor dropped out on ${id}. It stops reporting and shows up as silent.`;
+  }
 }
 
 export function step(device: Device, now: number, dt: number) {

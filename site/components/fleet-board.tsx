@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { cn } from "@/lib/utils";
-import { formatAge, inject, KINDS, stateOf, type Device, type DeviceState } from "@/lib/fleet";
-import { breakRandom, FAULT_ACTIONS, useFleet } from "@/lib/use-fleet";
+import { formatAge, KINDS, stateOf, type Device, type DeviceState } from "@/lib/fleet";
+import { FAULT_ACTIONS, useFleet, useTriggeredFaults } from "@/lib/use-fleet";
 
 const ESCALATE_AFTER_S = 120;
 
@@ -17,6 +17,7 @@ const CELL: Record<DeviceState, string> = {
 export function FleetBoard() {
   const { devices, now } = useFleet();
   const [hovered, setHovered] = useState<string | null>(null);
+  const { trigger, isRecent, notice } = useTriggeredFaults(devices, now);
 
   if (!devices) return <div className="h-[420px] animate-pulse rounded-2xl border border-border bg-card" />;
 
@@ -41,7 +42,7 @@ export function FleetBoard() {
             <button
               key={action.fault}
               type="button"
-              onClick={() => breakRandom(devices, now, action.fault)}
+              onClick={() => trigger(action.fault)}
               className="rounded-full border border-border bg-muted/60 px-3 py-1.5 text-[13px] transition-colors hover:bg-muted"
             >
               {action.label}
@@ -70,10 +71,11 @@ export function FleetBoard() {
                   aria-label={`${d.id}: ${state}`}
                   onMouseEnter={() => setHovered(d.id)}
                   onFocus={() => setHovered(d.id)}
-                  onClick={() => !d.fault && inject(d, now)}
+                  onClick={() => trigger(undefined, d)}
                   className={cn(
-                    "aspect-square rounded-[3px] outline-offset-1 transition-colors duration-300 hover:outline hover:outline-foreground focus-visible:outline focus-visible:outline-foreground",
+                    "aspect-square rounded-[3px] outline-offset-1 transition-[background-color,transform] duration-300 hover:outline hover:outline-foreground focus-visible:outline focus-visible:outline-foreground",
                     escalated ? "bg-bad" : CELL[state],
+                    isRecent(d.id) && "z-10 scale-150 outline outline-2 outline-foreground",
                   )}
                 />
               );
@@ -87,7 +89,7 @@ export function FleetBoard() {
             <Legend swatch="bg-silent" label="not reporting" />
           </div>
           <p className="mt-3 min-h-5 font-mono text-[12px] text-muted-foreground">
-            {focus ? describe(focus, now) : "Hover a unit for its reading. Click one to break it."}
+            {focus ? describe(focus, now) : (notice ?? "Hover a unit for its reading. Click one to break it.")}
           </p>
         </div>
 

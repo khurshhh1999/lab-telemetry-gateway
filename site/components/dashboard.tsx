@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { LineChart, SERIES_COLORS, type Series } from "@/components/line-chart";
 import { faultCode, formatAge, KINDS, stateOf } from "@/lib/fleet";
-import { breakRandom, FAULT_ACTIONS, useFleet, WINDOW } from "@/lib/use-fleet";
+import { FAULT_ACTIONS, useFleet, useTriggeredFaults, WINDOW } from "@/lib/use-fleet";
 import { cn } from "@/lib/utils";
 
 const degrees = (v: number) => `${v.toFixed(1)} °C`;
@@ -28,6 +28,7 @@ function useColorSlots(ids: string[]): Map<string, string> {
 export function Dashboard() {
   const { devices, history, now } = useFleet();
   const [selected, setSelected] = useState("ult-004"); // one of the units with a fault at first paint
+  const { trigger, isRecent, notice } = useTriggeredFaults(devices, now);
 
   // Devices that were out of range at some point in the window, longest-affected first.
   const affected = history
@@ -73,7 +74,11 @@ export function Dashboard() {
             <button
               key={action.fault}
               type="button"
-              onClick={() => breakRandom(devices, now, action.fault)}
+              onClick={() => {
+                // Follow the unit that was just broken in the temperature chart.
+                const target = trigger(action.fault);
+                if (target) setSelected(target.id);
+              }}
               className="rounded-full border border-border bg-muted/60 px-3 py-1.5 text-[13px] transition-colors hover:bg-muted"
             >
               {action.label}
@@ -81,6 +86,12 @@ export function Dashboard() {
           ))}
         </div>
       </div>
+
+      {notice && (
+        <p role="status" className="rounded-xl border border-border bg-muted/50 px-4 py-2.5 text-[13px]">
+          {notice} <span className="text-muted-foreground">Its temperature is charted below.</span>
+        </p>
+      )}
 
       <dl className="grid grid-cols-2 gap-3 md:grid-cols-5">
         <Tile label="Devices reporting" value={devices.length - silent.length} />
@@ -96,7 +107,7 @@ export function Dashboard() {
             columns={["Device", "Type", "Temp", "Limits", "Age", "Door", "Fault"]}
             empty="All units in range"
             rows={excursions.slice(0, 8).map(({ device: d, age }) => [
-              <Pick key="id" id={d.id} onPick={setSelected} />,
+              <Pick key="id" id={d.id} onPick={setSelected} flagged={isRecent(d.id)} />,
               KINDS[d.kind].label,
               degrees(d.temp),
               `${KINDS[d.kind].low} to ${KINDS[d.kind].high}`,
@@ -112,7 +123,7 @@ export function Dashboard() {
               columns={["Device", "Silent for", "Last temp"]}
               empty="Every unit is reporting"
               rows={silent.slice(0, 4).map(({ device: d, age }) => [
-                <Pick key="id" id={d.id} onPick={setSelected} />,
+                <Pick key="id" id={d.id} onPick={setSelected} flagged={isRecent(d.id)} />,
                 <Age key="age" seconds={age} serious={age > 60} />,
                 degrees(d.lastTemp),
               ])}
@@ -251,11 +262,14 @@ function Table({ columns, rows, empty }: { columns: string[]; rows: React.ReactN
   );
 }
 
-function Pick({ id, onPick }: { id: string; onPick: (id: string) => void }) {
+function Pick({ id, onPick, flagged }: { id: string; onPick: (id: string) => void; flagged?: boolean }) {
   return (
-    <button type="button" onClick={() => onPick(id)} className="underline decoration-border underline-offset-4 hover:decoration-foreground">
-      {id}
-    </button>
+    <span className="inline-flex items-center gap-2">
+      <button type="button" onClick={() => onPick(id)} className="underline decoration-border underline-offset-4 hover:decoration-foreground">
+        {id}
+      </button>
+      {flagged && <span className="rounded-full bg-foreground px-1.5 py-px font-sans text-[10px] font-medium text-background">you</span>}
+    </span>
   );
 }
 

@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useReducer, useRef } from "react";
-import { createFleet, inject, step, type Device, type FaultName } from "@/lib/fleet";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { createFleet, faultNotice, inject, step, type Device, type FaultName } from "@/lib/fleet";
 
 const DT_S = 1;
 const STEPS_PER_FRAME = 2; // at 5 frames a second this is 10x real time
@@ -86,9 +86,36 @@ export function useFleet() {
   return { devices: state.current?.devices ?? null, history: state.current?.history ?? null, now: clock.current };
 }
 
-export function breakRandom(devices: Device[], now: number, fault: FaultName) {
-  const healthy = devices.filter((d) => !d.fault);
-  if (healthy.length) inject(healthy[Math.floor(Math.random() * healthy.length)], now, fault);
+const HIGHLIGHT_MS = 25_000; // long enough for the slowest fault to become visible at 10x speed
+
+/**
+ * Faults the visitor triggered, so the UI can point at the affected unit: `trigger` breaks a
+ * device (a random healthy one unless given), `isRecent` says whether to highlight an id, and
+ * `notice` describes the latest one.
+ */
+export function useTriggeredFaults(devices: Device[] | null, now: number) {
+  const [recent, setRecent] = useState<{ id: string; until: number }[]>([]);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const trigger = useCallback(
+    (fault?: FaultName, device?: Device): Device | null => {
+      if (!devices) return null;
+      const healthy = devices.filter((d) => !d.fault);
+      const target = device ?? healthy[Math.floor(Math.random() * healthy.length)];
+      if (!target || target.fault) return null;
+      const started = inject(target, now, fault, true);
+      const until = Date.now() + HIGHLIGHT_MS;
+      setRecent((list) => [...list.filter((r) => r.until > Date.now()), { id: target.id, until }]);
+      setNotice(faultNotice(started, target.id));
+      return target;
+    },
+    [devices, now],
+  );
+
+  // The fleet re-renders several times a second, so expiry needs no timer of its own.
+  const live = recent.filter((r) => r.until > Date.now());
+  const isRecent = (id: string) => live.some((r) => r.id === id);
+  return { trigger, isRecent, notice: live.length ? notice : null };
 }
 
 export const FAULT_ACTIONS: { label: string; fault: FaultName }[] = [
